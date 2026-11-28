@@ -28,7 +28,7 @@ const addPlayer = async (userId: string, campaignId: string) => {
     return await prisma.$transaction(async (tx) => {
       await tx.membership.create({ data: { userId, campaignId, role: 'PLAYER' } });
       return tx.sheet.create({
-        data: { campaignId, ownerId: userId, data: JSON.stringify(emptySheetData()) },
+        data: { campaignId, ownerId: userId, data: emptySheetData() },
         include: sheetInclude,
       });
     });

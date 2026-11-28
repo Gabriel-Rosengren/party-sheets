@@ -4,7 +4,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model User {
@@ -63,13 +63,13 @@ model Membership {
   @@index([campaignId])
 }
 
-/// One character sheet per player per campaign (MVP). `data` holds the JSON-encoded
-/// SheetData from @party-sheets/shared; `version` increments on every save.
+/// One character sheet per player per campaign (MVP). `data` holds the SheetData from
+/// @party-sheets/shared as JSONB; `version` increments on every save.
 model Sheet {
   id         String   @id @default(cuid())
   campaignId String
   ownerId    String
-  data       String
+  data       Json
   version    Int      @default(1)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
