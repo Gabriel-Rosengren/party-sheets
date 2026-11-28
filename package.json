@@ -18,6 +18,8 @@
     "build": "npm run build -w server && npm run build -w client",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
     "db:migrate": "npm run db:migrate -w server",
     "format": "prettier --write .",
     "test:e2e": "npm run e2e -w e2e"
