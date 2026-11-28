@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import rateLimit from 'express-rate-limit';
 import { ACCOUNT_HEADER, loginSchema, registerSchema } from '@party-sheets/shared';
 import { prisma } from '../db';
@@ -21,6 +21,8 @@ import {
 import type { RealtimeNotifier } from '../realtime/notifier';
 import { toPublicUser } from '../serializers';
 
+// Native bcrypt hashes on libuv's thread pool. A pure-JS hash would run on the main thread
+// and stall every other request while someone signs in.
 const BCRYPT_ROUNDS = 12;
 // Compared against when the email is unknown, so response time doesn't reveal which
 // emails are registered.

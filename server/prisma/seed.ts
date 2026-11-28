@@ -5,7 +5,7 @@
  *
  * All demo accounts use the password below. Never run this against a real database.
  */
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { emptySheetData, type SheetData } from '@party-sheets/shared';
 import { prisma } from '../src/db';
 
