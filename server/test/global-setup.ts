@@ -1,18 +1,7 @@
-import { execSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { resetDatabase } from '../scripts/reset-database';
+import { TEST_DATABASE_URL } from './database-url';
 
-const TEST_DB = fileURLToPath(new URL('../test.db', import.meta.url));
-
-/**
- * Starts every run from a brand-new throwaway database: delete the file, then apply the
- * migrations to a fresh one. Never points at dev.db.
- */
-export default function setup() {
-  rmSync(TEST_DB, { force: true });
-  rmSync(`${TEST_DB}-journal`, { force: true });
-  execSync('npx prisma migrate deploy', {
-    stdio: 'pipe',
-    env: { ...process.env, DATABASE_URL: 'file:./test.db' },
-  });
+/** Starts every run from a brand-new throwaway database. Never touches the dev database. */
+export default async function setup() {
+  await resetDatabase(TEST_DATABASE_URL);
 }
