@@ -8,6 +8,44 @@ and use conventional-commit prefixes (`feat`, `fix`, `chore`, `ci`, `docs`).
 
 ---
 
+## 2026-11-30: Session 8, security pass: sockets from other websites
+
+**Branch:** `fix/socket-origin-check` (off `main`, independent of the other security fixes)
+**Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
+
+### The bug
+
+Socket.IO's `cors` option only covers its HTTP polling transport. WebSocket handshakes
+aren't subject to CORS, so the server accepted a WebSocket from any origin. A script that
+logged in as a demo player and then opened a socket claiming `Origin: https://evil.example`
+was connected and authenticated.
+
+**Severity: Medium.** In a browser, the `SameSite=Lax` session cookie isn't sent on a
+cross-site WebSocket, which blocks the classic attack from an unrelated site today. But
+any same-site page (another subdomain, once deployed) could open a socket as the visitor
+and receive their live sheet updates. The server should refuse foreign origins itself
+rather than rely on cookie settings alone.
+
+### Fix
+
+`allowRequest` on the Socket.IO server rejects any handshake or polling request whose
+`Origin` header isn't `CLIENT_ORIGIN`. Requests without an Origin aren't from a web page;
+they still need a valid session cookie, as before.
+
+### Verification
+
+- New test in `realtime.test.ts`: with a valid session, a socket from
+  `https://evil.example` is rejected and one from the app's own origin connects. Mutation
+  check: removing `allowRequest` fails it.
+- Against the dev server: `evil.example` is now rejected over both WebSocket and polling;
+  `http://localhost:5173` still connects.
+- In the app (through Vite's proxy): the campaign page shows "Live", and every API and
+  socket request returns 200.
+- Typecheck, Prettier and build are clean. 4 shared + 28 server tests pass, and e2e passes
+  3 times over (27/27).
+
+---
+
 ## 2026-11-28: Session 7, Postgres
 
 **Branch:** `feat/postgres` (off `main` after PR #7 was merged)
