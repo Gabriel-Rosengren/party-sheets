@@ -8,6 +8,31 @@ and use conventional-commit prefixes (`feat`, `fix`, `chore`, `ci`, `docs`).
 
 ---
 
+## 2026-11-30: Session 8, security pass: CI and dependencies
+
+**Branch:** `ci/least-privilege` (off `main`, independent of the other security work)
+**Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
+
+Hardening rather than a bug fix: closing the usual supply-chain gaps in the pipeline.
+
+- **Least-privilege token.** Workflows now declare `permissions: contents: read`, so the
+  `GITHUB_TOKEN` each job gets can't push, comment or edit releases if a step or a
+  dependency is compromised. Checkout runs with `persist-credentials: false`, so the token
+  isn't left in `.git/config` for later steps.
+- **Actions pinned to commit SHAs** (with the version as a comment). A tag like `v7` can be
+  moved to different code; a commit can't.
+- **`npm audit --omit=dev --audit-level=high`** in the `verify` job: CI fails on a known high
+  or critical advisory in anything that ships.
+- **CodeQL** (`codeql.yml`): static analysis with the `security-extended` queries on every
+  pull request, on `main`, and weekly.
+- **Dependabot** (`dependabot.yml`): weekly grouped updates for npm packages and for the
+  pinned actions.
+
+Already on for the repository: secret scanning and push protection. Dependabot security
+updates are a repository setting, left for Gabriel to switch on.
+
+---
+
 ## 2026-11-30: Session 8, security pass: Postgres open to the local network
 
 **Branch:** `fix/postgres-localhost-only` (off `main`, independent of the other security fixes)
