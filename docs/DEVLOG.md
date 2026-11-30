@@ -8,6 +8,36 @@ and use conventional-commit prefixes (`feat`, `fix`, `chore`, `ci`, `docs`).
 
 ---
 
+## 2026-11-30: Session 8, security pass: Postgres open to the local network
+
+**Branch:** `fix/postgres-localhost-only` (off `main`, independent of the other security fixes)
+**Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
+
+### The bug
+
+`docker-compose.yml` published Postgres as `'5432:5432'`, which Docker binds to every
+network interface. `netstat` showed it listening on `0.0.0.0:5432` and `[::]:5432`, and a
+connection to the machine's LAN address with the compose file's well-known password
+(`party`) logged straight in. Anyone on the same Wi-Fi could read or change the dev
+database.
+
+**Severity: Medium.** It only affects local development data, but on a laptop on shared
+or public Wi-Fi it's a full read/write hole with a published password.
+
+### Fix
+
+Publish the port as `'127.0.0.1:5432:5432'`, so only this machine can connect.
+
+### Verification
+
+- Postgres now listens only on `127.0.0.1:5432`. A connection to the LAN address is
+  refused (`ECONNREFUSED`); `localhost` still connects.
+- Against the old binding, the same LAN connection got in, so the test shows the change.
+- 4 shared + 27 server tests pass, e2e passes 3 times over (27/27), and the running dev API
+  still signs in.
+
+---
+
 ## 2026-11-28: Session 7, Postgres
 
 **Branch:** `feat/postgres` (off `main` after PR #7 was merged)
