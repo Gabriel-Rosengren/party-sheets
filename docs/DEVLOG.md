@@ -8,6 +8,31 @@ and use conventional-commit prefixes (`feat`, `fix`, `chore`, `ci`, `docs`).
 
 ---
 
+## 2026-11-30: Session 8, security pass: self-hosted fonts
+
+**Branch:** `feat/self-hosted-fonts` (off `main`, independent of the other security work)
+**Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
+
+Privacy hardening. Every page load fetched CSS and fonts from Google, which hands each
+visitor's IP address to a third party (a German court found exactly this to breach the
+GDPR in 2022). It would also force the Content Security Policy to allow Google's hosts
+for styles and fonts.
+
+- Cinzel (600, 700) and Inter (400, 500, 600) now come from `@fontsource` packages, bundled
+  by Vite and served by the app itself. The same unicode-range subsets as Google's, so
+  browsers still download only the characters a page needs.
+- The Google `<link>` tags are gone from `index.html`.
+
+### Verification
+
+- The build bundles 25 font files, and no reference to Google's font hosts is left.
+- In the app: every font request goes to the app's own host, headings render in Cinzel and
+  text in Inter, as before.
+- Typecheck, Prettier and build are clean. 4 shared + 27 server tests pass, and e2e passes
+  3 times over (27/27).
+
+---
+
 ## 2026-11-28: Session 7, Postgres
 
 **Branch:** `feat/postgres` (off `main` after PR #7 was merged)
