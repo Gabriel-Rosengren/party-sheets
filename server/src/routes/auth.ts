@@ -3,7 +3,6 @@ import bcrypt from 'bcrypt';
 import rateLimit from 'express-rate-limit';
 import { ACCOUNT_HEADER, loginSchema, registerSchema } from '@party-sheets/shared';
 import { prisma } from '../db';
-import { env } from '../env';
 import { isUniqueViolation } from '../lib/db-errors';
 import { conflict, notFound, unauthorized } from '../lib/http-error';
 import { authedUserId, requireAuth } from '../auth/require-auth';
@@ -28,17 +27,21 @@ const BCRYPT_ROUNDS = 12;
 // emails are registered.
 const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', BCRYPT_ROUNDS);
 
-const credentialLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 20,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  skip: () => env.NODE_ENV === 'test',
-  message: { error: 'Too many attempts, try again later' },
-});
+/** Sign-ins and sign-ups allowed per client IP in each 15-minute window. */
+export const CREDENTIAL_ATTEMPTS_PER_WINDOW = 20;
 
-export const authRouter = (realtime: RealtimeNotifier) => {
+export const authRouter = (realtime: RealtimeNotifier, { rateLimits }: { rateLimits: boolean }) => {
   const router = Router();
+
+  // Keyed by client IP, which is only trustworthy with the right TRUST_PROXY (see env.ts).
+  const credentialLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: CREDENTIAL_ATTEMPTS_PER_WINDOW,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skip: () => !rateLimits,
+    message: { error: 'Too many attempts, try again later' },
+  });
 
   /**
    * Signs a session out. The row goes first: the sockets closed next make their tabs check
