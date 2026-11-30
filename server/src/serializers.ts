@@ -13,8 +13,8 @@ export const toSheet = (row: SheetRow & { owner: Pick<User, 'displayName'> }): S
   ownerId: row.ownerId,
   ownerName: row.owner.displayName,
   version: row.version,
-  // Parsing (not just JSON.parse) back-fills any fields added to the schema since save.
-  data: sheetDataSchema.parse(JSON.parse(row.data)),
+  // Parsing back-fills any fields added to the schema since the sheet was saved.
+  data: sheetDataSchema.parse(row.data),
   updatedAt: row.updatedAt.toISOString(),
 });
 

@@ -41,7 +41,7 @@ export const sheetsRouter = (realtime: RealtimeNotifier) => {
     const { written, row } = await prisma.$transaction(async (tx) => {
       const { count } = await tx.sheet.updateMany({
         where: { id: existing.id, version: baseVersion },
-        data: { data: JSON.stringify(data), version: { increment: 1 } },
+        data: { data, version: { increment: 1 } },
       });
       const row = await tx.sheet.findUniqueOrThrow({
         where: { id: existing.id },

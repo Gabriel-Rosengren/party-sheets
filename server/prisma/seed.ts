@@ -5,7 +5,7 @@
  *
  * All demo accounts use the password below. Never run this against a real database.
  */
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 import { emptySheetData, type SheetData } from '@party-sheets/shared';
 import { prisma } from '../src/db';
 
@@ -95,7 +95,7 @@ async function main() {
       update: {},
       create: { userId: user.id, campaignId: campaign.id, role: 'PLAYER' },
     });
-    const data = JSON.stringify({ ...emptySheetData(), ...p.sheet });
+    const data: SheetData = { ...emptySheetData(), ...p.sheet };
     await prisma.sheet.upsert({
       where: { campaignId_ownerId: { campaignId: campaign.id, ownerId: user.id } },
       update: { data, version: { increment: 1 } },

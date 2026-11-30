@@ -38,7 +38,7 @@ the rest, with no refresh.
 | --- | --- |
 | Language | TypeScript end to end, npm workspaces monorepo |
 | Shared | `zod` schemas and the typed Socket.IO event contract, used by both sides |
-| Server | Node 24, Express 5, Socket.IO 4, Prisma 7 (SQLite in dev), bcrypt, JWT, helmet, rate limiting |
+| Server | Node 24, Express 5, Socket.IO 4, Prisma 7, PostgreSQL 18 (Docker Compose locally), bcrypt, JWT, helmet, rate limiting |
 | Client | React 19, React Router 7, Vite 8, Tailwind CSS 4 |
 | Tests | Vitest unit tests (shared logic); Supertest + socket.io-client integration tests against a real database; Playwright end-to-end tests in real Chrome tabs |
 | CI | GitHub Actions: typecheck, unit + integration tests, build, and the end-to-end suite |
@@ -46,8 +46,8 @@ the rest, with no refresh.
 ## Architecture
 
 ```
-client (React)                         server (Express + Socket.IO)               SQLite (Prisma)
-──────────────                         ────────────────────────────               ───────────────
+client (React)                         server (Express + Socket.IO)               Postgres (Prisma)
+──────────────                         ────────────────────────────               ─────────────────
 PUT /api/sheets/:id  ───────────────▶  validate (zod) → authorise (owner only)
                                        → persist, version++  ─────────────────▶  Sheet row
                                        → notifier.sheetUpdated(sheet)
@@ -76,7 +76,7 @@ party-sheets/
 
 ## Running locally
 
-Requires Node 20+ (developed on Node 24).
+Requires Node 20+ (developed on Node 24) and Docker, which runs the Postgres database.
 
 ```powershell
 npm install
@@ -92,7 +92,11 @@ Then set `JWT_SECRET` in `server/.env` to a long random string. This prints one:
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-Create the database, load the demo campaign and start both apps:
+Start Postgres, create the tables, load the demo campaign and start both apps:
+
+```powershell
+npm run db:up
+```
 
 ```powershell
 npm run db:migrate
@@ -116,11 +120,12 @@ private window), then edit the player's HP.
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | API on :3001 and Vite on :5173 (proxying `/api` and `/socket.io`) |
-| `npm test` | Shared unit tests, then server integration tests on a throwaway `test.db` |
-| `npm run test:e2e` | Playwright end-to-end tests: builds the client and starts an API on :3101/:5174 with a throwaway `e2e.db` (works next to `npm run dev`; needs Google Chrome) |
+| `npm run db:up` / `db:down` | Start / stop the local Postgres (data is kept in a Docker volume) |
+| `npm test` | Shared unit tests, then server integration tests on a throwaway `party_sheets_test` database (needs Postgres running) |
+| `npm run test:e2e` | Playwright end-to-end tests: builds the client and starts an API on :3101/:5174 with a throwaway `party_sheets_e2e` database (works next to `npm run dev`; needs Postgres running and Google Chrome) |
 | `npm run typecheck` | `tsc --noEmit` across all workspaces |
 | `npm run build` | Bundle the server (tsup) and the client (Vite) |
-| `npm run db:migrate` | Apply/create Prisma migrations for `dev.db` |
+| `npm run db:migrate` | Apply/create Prisma migrations for the dev database |
 
 ## Roadmap
 
@@ -129,5 +134,5 @@ Candidates for the next iterations:
 - Show who made the last change ("Your DM set HP to 7")
 - Spells, attacks, skills and saving throws on the sheet
 - Initiative tracker and party-wide dice log
-- Postgres + Docker Compose, then deploy (API and client served from one origin)
+- Deploy (API and client served from one origin)
 - Client component tests (React Testing Library)

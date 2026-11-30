@@ -8,8 +8,25 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      # The same Postgres that docker-compose.yml runs locally (the e2e job reuses this
+      # definition). The tests drop and recreate their own databases on it.
+      postgres: &postgres
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: party
+          POSTGRES_PASSWORD: party
+          POSTGRES_DB: party_sheets
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U party -d party_sheets"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     env:
-      DATABASE_URL: file:./ci.db
+      # Needed by `prisma generate` during npm ci; the tests use their own database.
+      DATABASE_URL: postgresql://party:party@localhost:5432/party_sheets
       JWT_SECRET: ci-only-secret-that-is-at-least-32-characters-long
     steps:
       - uses: actions/checkout@v7
@@ -27,9 +44,11 @@ jobs:
     # database. Catches what unit and API tests can't, like tabs sharing one cookie jar.
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres: *postgres
     env:
-      # Needed by `prisma generate` during npm ci; the e2e API sets its own database.
-      DATABASE_URL: file:./ci.db
+      # Needed by `prisma generate` during npm ci; the e2e API uses its own database.
+      DATABASE_URL: postgresql://party:party@localhost:5432/party_sheets
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
