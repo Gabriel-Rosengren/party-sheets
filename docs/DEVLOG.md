@@ -33,47 +33,33 @@ updates are a repository setting, left for Gabriel to switch on.
 
 ---
 
-## 2026-11-30: Session 8, security pass: rate-limit bypass
+## 2026-11-30: Session 8, security pass: Postgres open to the local network
 
-**Branch:** `fix/rate-limit-client-ip` (off `main` after PR #8 was merged)
+**Branch:** `fix/postgres-localhost-only` (off `main`, independent of the other security fixes)
 **Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
-
-Gabriel asked for a security pass over the whole app. The audit (sessions, sockets, REST
-authorization, headers, CSRF, rate limits, dependencies, local setup) turned up three
-confirmed issues and a list of missing hardening. Each fix gets its own branch; this is the
-first, and the only one rated **High**.
 
 ### The bug
 
-`app.set('trust proxy', 1)` was hard-coded. It tells Express that one proxy sits in front of
-the API, so the client's IP is read from the last `X-Forwarded-For` entry. With no proxy in
-front (local dev, or any host that doesn't add the header), that entry is whatever the
-client sends. The sign-in limiter is keyed by IP, so rotating the header made it useless:
-22 failed sign-ins against the dev server, each with a different made-up IP, all got 401
-and none got 429, although the limit is 20 per 15 minutes. That's unlimited password
-guessing.
+`docker-compose.yml` published Postgres as `'5432:5432'`, which Docker binds to every
+network interface. `netstat` showed it listening on `0.0.0.0:5432` and `[::]:5432`, and a
+connection to the machine's LAN address with the compose file's well-known password
+(`party`) logged straight in. Anyone on the same Wi-Fi could read or change the dev
+database.
 
-**Severity: High.** It switches off the only brute-force protection on sign-in, and needs
-nothing but a header.
+**Severity: Medium.** It only affects local development data, but on a laptop on shared
+or public Wi-Fi it's a full read/write hole with a published password.
 
 ### Fix
 
-- New `TRUST_PROXY` setting: the number of proxies in front of the API, **0 by default**.
-  With 0 the header is ignored and the IP is the connection's own address. Behind a host
-  like Fly.io it becomes 1 (to be set in the deploy config).
-- The rate limiter is now created per app, and `createApp` / `createServer` take
-  `trustProxy` and `rateLimits` options, so tests can switch the limits on.
+Publish the port as `'127.0.0.1:5432:5432'`, so only this machine can connect.
 
 ### Verification
 
-- New `rate-limits.test.ts`:
-  - With no trusted proxy, 21 sign-ins with a fresh fake IP each: the 21st gets 429.
-  - With one trusted proxy, the IP it reports is used: one client is limited, another
-    behind the same proxy still gets through.
-  - Mutation check: putting back `trust proxy 1` fails the first test.
-- The same 22-request probe against the dev server now gets 429 from the 21st request.
-- Typecheck, Prettier and build are clean. 4 shared + 29 server tests pass, and e2e passes
-  3 times over (27/27).
+- Postgres now listens only on `127.0.0.1:5432`. A connection to the LAN address is
+  refused (`ECONNREFUSED`); `localhost` still connects.
+- Against the old binding, the same LAN connection got in, so the test shows the change.
+- 4 shared + 27 server tests pass, e2e passes 3 times over (27/27), and the running dev API
+  still signs in.
 
 ---
 
