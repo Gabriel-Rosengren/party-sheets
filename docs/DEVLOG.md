@@ -8,6 +8,50 @@ and use conventional-commit prefixes (`feat`, `fix`, `chore`, `ci`, `docs`).
 
 ---
 
+## 2026-11-30: Session 8, security pass: rate-limit bypass
+
+**Branch:** `fix/rate-limit-client-ip` (off `main` after PR #8 was merged)
+**Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
+
+Gabriel asked for a security pass over the whole app. The audit (sessions, sockets, REST
+authorization, headers, CSRF, rate limits, dependencies, local setup) turned up three
+confirmed issues and a list of missing hardening. Each fix gets its own branch; this is the
+first, and the only one rated **High**.
+
+### The bug
+
+`app.set('trust proxy', 1)` was hard-coded. It tells Express that one proxy sits in front of
+the API, so the client's IP is read from the last `X-Forwarded-For` entry. With no proxy in
+front (local dev, or any host that doesn't add the header), that entry is whatever the
+client sends. The sign-in limiter is keyed by IP, so rotating the header made it useless:
+22 failed sign-ins against the dev server, each with a different made-up IP, all got 401
+and none got 429, although the limit is 20 per 15 minutes. That's unlimited password
+guessing.
+
+**Severity: High.** It switches off the only brute-force protection on sign-in, and needs
+nothing but a header.
+
+### Fix
+
+- New `TRUST_PROXY` setting: the number of proxies in front of the API, **0 by default**.
+  With 0 the header is ignored and the IP is the connection's own address. Behind a host
+  like Fly.io it becomes 1 (to be set in the deploy config).
+- The rate limiter is now created per app, and `createApp` / `createServer` take
+  `trustProxy` and `rateLimits` options, so tests can switch the limits on.
+
+### Verification
+
+- New `rate-limits.test.ts`:
+  - With no trusted proxy, 21 sign-ins with a fresh fake IP each: the 21st gets 429.
+  - With one trusted proxy, the IP it reports is used: one client is limited, another
+    behind the same proxy still gets through.
+  - Mutation check: putting back `trust proxy 1` fails the first test.
+- The same 22-request probe against the dev server now gets 429 from the 21st request.
+- Typecheck, Prettier and build are clean. 4 shared + 29 server tests pass, and e2e passes
+  3 times over (27/27).
+
+---
+
 ## 2026-11-28: Session 7, Postgres
 
 **Branch:** `feat/postgres` (off `main` after PR #7 was merged)
