@@ -8,6 +8,81 @@ and use conventional-commit prefixes (`feat`, `fix`, `chore`, `ci`, `docs`).
 
 ---
 
+## 2026-11-28: Session 7, Postgres
+
+**Branch:** `feat/postgres` (off `main` after PR #7 was merged)
+**Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
+
+### Why
+
+SQLite was the quick start for the MVP. A hosted app needs a database server that outlives
+deploys and handles requests side by side, so the next step before deploying is Postgres.
+Gabriel installed Docker Desktop for it, which will also build the deploy image later.
+
+### What changed
+
+- **`docker-compose.yml`** runs Postgres 18 locally (`npm run db:up` / `npm run db:down`),
+  with its data in a Docker volume. CI runs the same image as a service in both jobs.
+- **Prisma** now uses the `pg` driver adapter instead of better-sqlite3. Sheet `data` is a
+  `Json` column (JSONB) instead of a JSON string, so the routes and seed pass objects and the
+  serializer no longer calls `JSON.parse`.
+- **Migrations start over** with one Postgres `init` migration (including the `Session`
+  table). That's safe because nothing has been deployed yet; existing local `dev.db` data
+  isn't carried over, and `npm run db:seed -w server` recreates the demo campaign.
+- **Throwaway test databases.** A new `server/scripts/reset-database.ts` drops, recreates and
+  migrates a database. The integration tests use it for `party_sheets_test`, the e2e API for
+  `party_sheets_e2e`. It refuses any name that doesn't end in `_test` or `_e2e`, so it can't
+  wipe the dev database, and it says to run `npm run db:up` when Postgres isn't reachable.
+
+### Decisions
+
+- **One Postgres server, three databases** (dev, test, e2e) rather than three containers:
+  less to start, and the tests can still wipe theirs freely.
+- **Separate databases, not Postgres schemas,** for the test runs. Dropping a database is
+  the simplest complete reset, and `DROP DATABASE ... WITH (FORCE)` also clears connections
+  left open by an interrupted run.
+
+### Found along the way: sign-ins stalled every other request
+
+The first repeated e2e runs on Postgres failed 6 of 135 tests, always timeouts in the
+opening wave, where all six workers register accounts at once. `main`, run the same way,
+passed 135 of 135, so this branch had made things slower. A trace showed even simple GETs
+taking 1.5 s in that wave.
+
+The cause was `bcryptjs`. It hashes in pure JavaScript on the main thread, in chunks, so
+other requests wait between chunks. With SQLite that was hidden: a request's queries ran
+synchronously and finished in one pass of the event loop. With Postgres every query is a
+network round trip, and each one sends the request back to wait behind the hashing again.
+A small benchmark (a signed-in GET, timed while six sign-ups run) measured it:
+
+| | SQLite + bcryptjs | Postgres + bcryptjs | Postgres + native bcrypt |
+| --- | --- | --- | --- |
+| Average GET | ~300 ms | 550–750 ms | ~5 ms |
+| Slowest GET | 611 ms | 1.6 s | 16 ms |
+
+The bug was already on `main` (rated Medium: it needs several sign-ins at the same moment),
+but Postgres made it bad enough to break the e2e suite, so it's fixed here in its own
+commit, with Gabriel's OK for the dependency swap. Native `bcrypt` hashes on libuv's
+thread pool and reads the same hash format, so existing passwords keep working (checked
+against a hash `bcryptjs` made).
+
+### Verification
+
+- Typecheck, Prettier and build are clean. 4 shared + 27 server tests pass, and the server
+  suite passed 5 runs in a row on Postgres. The simultaneous sign-up and join tests from
+  session 5 now run against real parallel requests, as predicted there, and pass.
+- Checked in the database: test rows land in `party_sheets_test`, sheet data is stored as a
+  JSONB object, and the seed is still idempotent.
+- The reset guard refuses `party_sheets`, and an unreachable port gives the `db:up` hint.
+- E2E, with native bcrypt: three runs of `--repeat-each=5` all passed (135/135), with the
+  opening wave's tests at 12–14 s instead of 21–49 s. (One earlier attempt was cut short
+  when the Postgres container was stopped mid-run; it was rerun from scratch.)
+- In the app: signed in as a demo player, edited HP, and read the new value straight from
+  the JSONB column in Postgres, then saw it again after a reload. No console or server
+  errors.
+
+---
+
 ## 2026-11-27: Session 6, non-JSON API responses
 
 **Branch:** `fix/non-json-response` (off `main`, independent of PR #6)
