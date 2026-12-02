@@ -67,11 +67,12 @@ export const listenForSockets = ({ httpServer, io }: { httpServer: HttpServer; i
     await io.close();
   });
 
-  return (cookie?: string, accountId?: string) =>
+  /** `origin` is the page the socket claims to be opened from, as a browser sends it. */
+  return (cookie?: string, accountId?: string, origin?: string) =>
     new Promise<ClientSocket>((resolve, reject) => {
       const socket: ClientSocket = ioClient(url, {
         transports: ['websocket'],
-        extraHeaders: cookie ? { cookie } : {},
+        extraHeaders: { ...(cookie ? { cookie } : {}), ...(origin ? { origin } : {}) },
         auth: accountId ? { accountId } : {},
         reconnection: false,
       });

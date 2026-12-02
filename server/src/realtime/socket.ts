@@ -36,9 +36,21 @@ const campaignIdOf = (payload: unknown): string | null =>
     ? payload.campaignId
     : null;
 
+const ALLOWED_ORIGIN = new URL(env.CLIENT_ORIGIN).origin;
+
+/**
+ * Browsers send an Origin header with every WebSocket handshake. Socket.IO's `cors` option
+ * doesn't cover WebSockets, so without this check any website could open a socket that
+ * carries its visitor's session cookies (cross-site WebSocket hijacking). A request with
+ * no Origin isn't from a web page; it still needs a valid session like any other.
+ */
+export const isAllowedOrigin = (origin: string | undefined): boolean =>
+  origin === undefined || origin === ALLOWED_ORIGIN;
+
 export const createIoServer = (): IoServer =>
   new Server({
     cors: { origin: env.CLIENT_ORIGIN, credentials: true },
+    allowRequest: (req, callback) => callback(null, isAllowedOrigin(req.headers.origin)),
     // Sheets are small; anything bigger than this is not a legitimate client.
     maxHttpBufferSize: 100_000,
   });

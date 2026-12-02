@@ -29,6 +29,15 @@ const nextEvent = <E extends keyof ServerToClientEvents>(socket: ClientSocket, e
   });
 
 describe('realtime sheet sharing', () => {
+  it('rejects sockets opened from another website, even with a valid session', async () => {
+    const dm = await registerUser(app, 'Origin DM');
+
+    await expect(connect(dm.cookie, dm.user.id, 'https://evil.example')).rejects.toThrow();
+    // The app's own page is fine.
+    const socket = await connect(dm.cookie, dm.user.id, process.env.CLIENT_ORIGIN);
+    expect(socket.connected).toBe(true);
+  });
+
   it('rejects sockets without a valid session', async () => {
     await expect(connect()).rejects.toThrow('unauthorized');
     await expect(connect('ps_s_someone=garbage', 'someone')).rejects.toThrow('unauthorized');
