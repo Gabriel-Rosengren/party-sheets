@@ -8,6 +8,31 @@ and use conventional-commit prefixes (`feat`, `fix`, `chore`, `ci`, `docs`).
 
 ---
 
+## 2026-11-30: Session 8, security pass: self-hosted fonts
+
+**Branch:** `feat/self-hosted-fonts` (off `main`, independent of the other security work)
+**Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
+
+Privacy hardening. Every page load fetched CSS and fonts from Google, which hands each
+visitor's IP address to a third party (a German court found exactly this to breach the
+GDPR in 2022). It would also force the Content Security Policy to allow Google's hosts
+for styles and fonts.
+
+- Cinzel (600, 700) and Inter (400, 500, 600) now come from `@fontsource` packages, bundled
+  by Vite and served by the app itself. The same unicode-range subsets as Google's, so
+  browsers still download only the characters a page needs.
+- The Google `<link>` tags are gone from `index.html`.
+
+### Verification
+
+- The build bundles 25 font files, and no reference to Google's font hosts is left.
+- In the app: every font request goes to the app's own host, headings render in Cinzel and
+  text in Inter, as before.
+- Typecheck, Prettier and build are clean. 4 shared + 27 server tests pass, and e2e passes
+  3 times over (27/27).
+
+---
+
 ## 2026-11-30: Session 8, security pass: CI and dependencies
 
 **Branch:** `ci/least-privilege` (off `main`, independent of the other security work)
@@ -33,28 +58,33 @@ updates are a repository setting, left for Gabriel to switch on.
 
 ---
 
-## 2026-11-30: Session 8, security pass: self-hosted fonts
+## 2026-11-30: Session 8, security pass: Postgres open to the local network
 
-**Branch:** `feat/self-hosted-fonts` (off `main`, independent of the other security work)
+**Branch:** `fix/postgres-localhost-only` (off `main`, independent of the other security fixes)
 **Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
 
-Privacy hardening. Every page load fetched CSS and fonts from Google, which hands each
-visitor's IP address to a third party (a German court found exactly this to breach the
-GDPR in 2022). It would also force the Content Security Policy to allow Google's hosts
-for styles and fonts.
+### The bug
 
-- Cinzel (600, 700) and Inter (400, 500, 600) now come from `@fontsource` packages, bundled
-  by Vite and served by the app itself. The same unicode-range subsets as Google's, so
-  browsers still download only the characters a page needs.
-- The Google `<link>` tags are gone from `index.html`.
+`docker-compose.yml` published Postgres as `'5432:5432'`, which Docker binds to every
+network interface. `netstat` showed it listening on `0.0.0.0:5432` and `[::]:5432`, and a
+connection to the machine's LAN address with the compose file's well-known password
+(`party`) logged straight in. Anyone on the same Wi-Fi could read or change the dev
+database.
+
+**Severity: Medium.** It only affects local development data, but on a laptop on shared
+or public Wi-Fi it's a full read/write hole with a published password.
+
+### Fix
+
+Publish the port as `'127.0.0.1:5432:5432'`, so only this machine can connect.
 
 ### Verification
 
-- The build bundles 25 font files, and no reference to Google's font hosts is left.
-- In the app: every font request goes to the app's own host, headings render in Cinzel and
-  text in Inter, as before.
-- Typecheck, Prettier and build are clean. 4 shared + 27 server tests pass, and e2e passes
-  3 times over (27/27).
+- Postgres now listens only on `127.0.0.1:5432`. A connection to the LAN address is
+  refused (`ECONNREFUSED`); `localhost` still connects.
+- Against the old binding, the same LAN connection got in, so the test shows the change.
+- 4 shared + 27 server tests pass, e2e passes 3 times over (27/27), and the running dev API
+  still signs in.
 
 ---
 
