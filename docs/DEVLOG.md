@@ -8,6 +8,46 @@ and use conventional-commit prefixes (`feat`, `fix`, `chore`, `ci`, `docs`).
 
 ---
 
+## 2026-12-02: Session 9, new advisories in the audit gate
+
+**Branch:** `fix/audit-advisories` (off `main` after PRs #9 and #10 were merged)
+**Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
+
+### What happened
+
+CI turned red on every open PR, including one that only changed this file. The new
+`npm audit` gate from #12 had caught two advisories published on Dec 1:
+
+- **cross-spawn 7.0.6**, critical: command injection on Windows when spawning batch files
+  (GHSA-ghv9-86vm-4v8m). It comes in through Prisma's CLI tooling.
+- **ws 8.21.3**, high: memory exhaustion from unbounded pong replies (GHSA-37g9-w4hg-h9qr).
+  It sits under `socket.io-client` → `engine.io-client`, which pins `ws ~8.21.0`.
+
+**Severity for the app: Low.** cross-spawn never sees user input, and the deploy target is
+Linux. The server's own `ws` was already 8.23.0, which is patched, and the browser bundle
+uses the browser's WebSocket, so the vulnerable copy never reached users. It was fixed
+straight away anyway, because a red gate on `main` blocks every merge.
+
+### Fix
+
+- cross-spawn: lockfile bump to 7.1.2, which the existing `^7.0.6` range allows.
+- ws: `engine.io-client` has no release with a newer `ws`, so `overrides` in the root
+  `package.json` moves its `ws` to `^8.23.0`, scoped to that one package. npm doesn't
+  apply a new override to an already-locked entry, so the stale lock entry was dropped
+  and re-resolved.
+- Before upgrading, I checked that both patched releases came from the packages' usual
+  maintainers, with unchanged dependencies and no install scripts.
+
+### Verification
+
+- `npm audit` reports 0 vulnerabilities, dev dependencies included.
+- Typecheck, Prettier and build are clean. 4 shared + 29 server tests pass, and e2e passes
+  3 times over (27/27). The server tests drive `socket.io-client` in Node, which uses the
+  new `ws`.
+- In the app, the campaign page connects and shows "Live".
+
+---
+
 ## 2026-11-30: Session 8, security pass: CI and dependencies
 
 **Branch:** `ci/least-privilege` (off `main`, independent of the other security work)
@@ -30,6 +70,36 @@ Hardening rather than a bug fix: closing the usual supply-chain gaps in the pipe
 
 Already on for the repository: secret scanning and push protection. Dependabot security
 updates are a repository setting, left for Gabriel to switch on.
+
+---
+
+## 2026-11-30: Session 8, security pass: Postgres open to the local network
+
+**Branch:** `fix/postgres-localhost-only` (off `main`, independent of the other security fixes)
+**Pairing:** Gabriel + Claude Code (Claude Opus 5.5)
+
+### The bug
+
+`docker-compose.yml` published Postgres as `'5432:5432'`, which Docker binds to every
+network interface. `netstat` showed it listening on `0.0.0.0:5432` and `[::]:5432`, and a
+connection to the machine's LAN address with the compose file's well-known password
+(`party`) logged straight in. Anyone on the same Wi-Fi could read or change the dev
+database.
+
+**Severity: Medium.** It only affects local development data, but on a laptop on shared
+or public Wi-Fi it's a full read/write hole with a published password.
+
+### Fix
+
+Publish the port as `'127.0.0.1:5432:5432'`, so only this machine can connect.
+
+### Verification
+
+- Postgres now listens only on `127.0.0.1:5432`. A connection to the LAN address is
+  refused (`ECONNREFUSED`); `localhost` still connects.
+- Against the old binding, the same LAN connection got in, so the test shows the change.
+- 4 shared + 27 server tests pass, e2e passes 3 times over (27/27), and the running dev API
+  still signs in.
 
 ---
 
